@@ -1,0 +1,822 @@
+{
+  "name": "TikTok + YouTube Creator List (InsightSocial)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "350b097e-a292-52a1-94d0-1a5cfb390ffe",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ed868fbf-2190-5e09-b23d-af720f5ed541",
+              "name": "keyword",
+              "value": "meal prep",
+              "type": "string"
+            },
+            {
+              "id": "69310eb5-bc41-5d55-bfab-81933ff1da74",
+              "name": "min_followers",
+              "value": 5000,
+              "type": "number"
+            },
+            {
+              "id": "df5f72ce-61f3-5466-bd03-150cb424ea74",
+              "name": "max_followers",
+              "value": 2000000,
+              "type": "number"
+            },
+            {
+              "id": "738a3431-f1d7-536f-abce-643e387b8898",
+              "name": "markets",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "47afb49c-400b-5393-9ebd-b26b0b427613",
+              "name": "tiktok_creators",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "e1769b78-cda8-5f40-9bd0-66b199079357",
+              "name": "youtube_creators",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "c300c94c-0a52-58d6-960f-19b234b8c4cb",
+              "name": "youtube_email_lookups",
+              "value": 3,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "575f8f22-6d88-5bf0-a2e5-9d3effd335cb",
+      "name": "Your niche",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.insightsocial.app/v1/tiktok/search/users",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.keyword }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-insightsocial-client",
+              "value": "n8n-tiktok-youtube-creator-list/1.0.0"
+            },
+            {
+              "name": "InsightSocial-Version",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "851e1d43-58ca-5a57-a187-936486b8de3e",
+      "name": "TikTok: find creators",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "InsightSocial API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://api.insightsocial.app/v1/youtube/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $('Your niche').item.json.keyword }}"
+            },
+            {
+              "name": "type",
+              "value": "channels"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-insightsocial-client",
+              "value": "n8n-tiktok-youtube-creator-list/1.0.0"
+            },
+            {
+              "name": "InsightSocial-Version",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "801ace53-1eb5-5878-810b-19a6c4c8bc4a",
+      "name": "YouTube: find channels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "InsightSocial API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keeps the TikTok accounts inside your follower range. No credits: it only reads the search above.\nconst cfg = $('Your niche').first().json;\nconst res = $('TikTok: find creators').first().json;\nconst rows = (res.data && res.data.items) || [];\nconst min = Number(cfg.min_followers) || 0;\nconst max = Number(cfg.max_followers) || Infinity;\nconst seen = new Set();\nconst picks = rows\n  .map(r => r.author || {})\n  .filter(a => a.username && !seen.has(a.username) && seen.add(a.username))\n  .filter(a => a.followers == null || (a.followers >= min && a.followers <= max))\n  .slice(0, Math.max(0, Number(cfg.tiktok_creators) || 0))\n  .map(a => ({ json: { handle: a.username, followers: a.followers } }));\n// An empty handle makes the next call fail fast, free of charge, so the run carries on to YouTube.\nreturn picks.length ? picks : [{ json: { handle: '', skip: true } }];\n"
+      },
+      "id": "97a69382-80e6-5dc1-a966-50555137653a",
+      "name": "Pick TikTok creators",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.insightsocial.app/v1/tiktok/profile",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "handle",
+              "value": "={{ $json.handle }}"
+            },
+            {
+              "name": "include",
+              "value": "contacts"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-insightsocial-client",
+              "value": "n8n-tiktok-youtube-creator-list/1.0.0"
+            },
+            {
+              "name": "InsightSocial-Version",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "39a9bc1d-5f0a-5731-abe7-cd0dc8bcddbe",
+      "name": "TikTok: profile + contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "InsightSocial API"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keeps the YouTube channels inside your follower range. No credits.\nconst cfg = $('Your niche').first().json;\nconst res = $('YouTube: find channels').first().json;\nconst rows = (res.data && res.data.items) || [];\nconst min = Number(cfg.min_followers) || 0;\nconst max = Number(cfg.max_followers) || Infinity;\nconst seen = new Set();\nconst picks = rows\n  .map(r => r.post || {})\n  .map(p => ({ id: (p.author && p.author.id) || p.id, handle: p.author && p.author.username, followers: p.ext && p.ext.author_followers }))\n  .filter(c => c.id && !seen.has(c.id) && seen.add(c.id))\n  .filter(c => c.followers == null || (c.followers >= min && c.followers <= max))\n  .slice(0, Math.max(0, Number(cfg.youtube_creators) || 0))\n  .map(c => ({ json: { channel_id: c.id, handle: c.handle, followers: c.followers } }));\nreturn picks.length ? picks : [{ json: { channel_id: '', skip: true } }];\n"
+      },
+      "id": "e48e784d-fc48-5136-a21b-d6997bbdbc1d",
+      "name": "Pick YouTube channels",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.insightsocial.app/v1/youtube/channel",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "channelId",
+              "value": "={{ $json.channel_id }}"
+            },
+            {
+              "name": "contact_email",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-insightsocial-client",
+              "value": "n8n-tiktok-youtube-creator-list/1.0.0"
+            },
+            {
+              "name": "InsightSocial-Version",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "6636c736-1b86-5ab5-976d-0be120226b8e",
+      "name": "YouTube: channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "InsightSocial API"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Channels whose About text gave no email get the \"View email address\" lookup, up to\n// youtube_email_lookups of them, biggest first. 250 credits each.\nconst cfg = $('Your niche').first().json;\nconst EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i;\nconst asked = $('Pick YouTube channels').all().map(i => i.json);\nconst need = $input.all()\n  .map((item, i) => ({ a: (item.json.data && item.json.data.author) || null, ask: asked[i] }))\n  .filter(x => x.a && x.ask && !x.ask.skip)\n  .filter(x => !((x.a.ext || {}).public_email || (x.a.ext || {}).contact_email || EMAIL.test(x.a.bio || '')))\n  .sort((x, y) => (y.a.followers || 0) - (x.a.followers || 0))\n  .slice(0, Math.max(0, Number(cfg.youtube_email_lookups) || 0))\n  .map(x => ({ json: { channel_id: x.ask.channel_id, handle: x.a.username } }));\nreturn need.length ? need : [{ json: { none: true } }];\n"
+      },
+      "id": "bb7b24c9-a3ef-5cbe-9a15-0e46f07e5406",
+      "name": "Pick channels for the email button",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d7176349-38e4-50cd-946f-860387634877",
+              "leftValue": "={{ $json.none }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "975d8a23-1496-5574-8bb5-4b40a4cf6a39",
+      "name": "Any email lookups?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.insightsocial.app/v1/youtube/channel/about",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "channelId",
+              "value": "={{ $json.channel_id }}"
+            },
+            {
+              "name": "include",
+              "value": "contacts"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-insightsocial-client",
+              "value": "n8n-tiktok-youtube-creator-list/1.0.0"
+            },
+            {
+              "name": "InsightSocial-Version",
+              "value": "2"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "64c36bc9-b423-5d27-a148-d872250c74a9",
+      "name": "YouTube: email button",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "InsightSocial API"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per creator, with the best public email we found and where it came from.\nconst cfg = $('Your niche').first().json;\nconst EMAILS = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi;\nconst markets = String(cfg.markets || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);\nconst cut = (s, n) => Array.from(String(s || '').replace(/\\s+/g, ' ').trim()).slice(0, n).join('');\nconst all = name => { try { return $(name).all(); } catch (e) { return []; } };\nlet credits = 0;\nconst spend = j => { credits += (j && j.credits_used) || 0; };\nspend($('TikTok: find creators').first().json);\nspend($('YouTube: find channels').first().json);\n\n// contacts are { kind, value, role, confidence, sources: [{ tier, url }] }; keep emails that\n// belong to the creator or their management, best first.\nfunction best(contacts) {\n  return (contacts || [])\n    .filter(c => c.kind === 'email' && c.value && c.role !== 'agency')\n    .sort((a, b) => (b.confidence || 0) - (a.confidence || 0));\n}\n\nfunction row(platform, a, found) {\n  const bioEmails = (String(a.bio || '').match(EMAILS) || []).map(e => e.toLowerCase());\n  const list = [];\n  bioEmails.forEach(e => list.push({ email: e, found_in: 'bio', role: '', confidence: '' }));\n  found.forEach(f => { if (!list.some(x => x.email === f.email)) list.push(f); });\n  const top = list[0] || {};\n  return {\n    date: $now.toISODate(),\n    platform,\n    handle: String(a.username || '').replace(/^@/, ''),\n    name: a.display_name || '',\n    url: a.url || '',\n    followers: a.followers == null ? '' : a.followers,\n    country: a.location || '',\n    email: top.email || '',\n    email_found_in: top.found_in || '',\n    email_role: top.role || '',\n    email_confidence: top.confidence === '' || top.confidence == null ? '' : top.confidence,\n    other_emails: list.slice(1).map(x => x.email).join(', '),\n    website: a.external_url || '',\n    bio: cut(a.bio, 300),\n  };\n}\n\nconst rows = [];\n\n// TikTok: the profile call with include=contacts reads the bio and walks the bio link.\nconst ttAsked = all('Pick TikTok creators').map(i => i.json);\nall('TikTok: profile + contacts').forEach((item, i) => {\n  const j = item.json || {};\n  if (!ttAsked[i] || ttAsked[i].skip || !j.data || !j.data.author) return;\n  spend(j);\n  const a = j.data.author;\n  if (markets.length && a.location && !markets.includes(String(a.location).toUpperCase())) return;\n  const found = best((a.ext || {}).contacts).map(c => ({\n    email: String(c.value).toLowerCase(),\n    found_in: (c.sources && c.sources[0] && c.sources[0].tier) || 'website',\n    role: c.role || '',\n    confidence: c.confidence == null ? '' : c.confidence,\n  }));\n  rows.push(row('TikTok', a, found));\n});\n\n// YouTube: the channel call reads the About text; the email button lookup fills the rest.\nconst ytAsked = all('Pick YouTube channels').map(i => i.json);\nconst btnAsked = all('Pick channels for the email button').map(i => i.json);\nconst button = {};\nall('YouTube: email button').forEach((item, i) => {\n  const j = item.json || {};\n  const ask = btnAsked[i];\n  if (!ask || ask.none || !j.data || !j.data.author) return;\n  spend(j);\n  button[ask.channel_id] = j.data.author;\n});\nall('YouTube: channel').forEach((item, i) => {\n  const j = item.json || {};\n  const ask = ytAsked[i];\n  if (!ask || ask.skip || !j.data || !j.data.author) return;\n  spend(j);\n  const a = { ...j.data.author };\n  const x = a.ext || {};\n  if (!a.location && x.country) a.location = x.country;\n  const found = [];\n  [x.contact_email, x.public_email].filter(Boolean).forEach(e => found.push({ email: String(e).toLowerCase(), found_in: 'about', role: 'own', confidence: '' }));\n  const b = button[ask.channel_id];\n  if (b) {\n    const bx = b.ext || {};\n    if (bx.public_email) found.push({ email: String(bx.public_email).toLowerCase(), found_in: 'email button', role: 'own', confidence: '' });\n    best(bx.contacts).forEach(c => found.push({ email: String(c.value).toLowerCase(), found_in: (c.sources && c.sources[0] && c.sources[0].tier) || 'website', role: c.role || '', confidence: c.confidence == null ? '' : c.confidence }));\n    if (!a.location && b.location) a.location = b.location;\n  }\n  if (markets.length && a.location && !markets.includes(String(a.location).toUpperCase())) return;\n  if (!a.url && a.username) a.url = 'https://www.youtube.com/' + (String(a.username).startsWith('@') ? a.username : '@' + a.username);\n  const dedup = [];\n  found.forEach(f => { if (!dedup.some(d => d.email === f.email)) dedup.push(f); });\n  rows.push(row('YouTube', a, dedup));\n});\n\nrows.sort((p, q) => (q.email ? 1 : 0) - (p.email ? 1 : 0));\nreturn rows.map((r, i) => ({ json: { ...r, credits_used_run: i === 0 ? credits : '' } }));\n"
+      },
+      "id": "9a5ce50b-277d-57d0-869e-70b6dcd5fafd",
+      "name": "Build rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date }}",
+            "platform": "={{ $json.platform }}",
+            "handle": "={{ $json.handle }}",
+            "name": "={{ $json.name }}",
+            "url": "={{ $json.url }}",
+            "followers": "={{ $json.followers }}",
+            "country": "={{ $json.country }}",
+            "email": "={{ $json.email }}",
+            "email_found_in": "={{ $json.email_found_in }}",
+            "email_role": "={{ $json.email_role }}",
+            "email_confidence": "={{ $json.email_confidence }}",
+            "other_emails": "={{ $json.other_emails }}",
+            "website": "={{ $json.website }}",
+            "bio": "={{ $json.bio }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "handle",
+              "displayName": "handle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followers",
+              "displayName": "followers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_found_in",
+              "displayName": "email_found_in",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_role",
+              "displayName": "email_role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_confidence",
+              "displayName": "email_confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "other_emails",
+              "displayName": "other_emails",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7dcc9b36-0ab0-5a63-940a-f31290e7b921",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "fileName": "={{ 'creators-' + $now.toISODate() + '.csv' }}"
+        }
+      },
+      "id": "f1cb8b6f-6ad2-55cc-813e-a52ec5993bd8",
+      "name": "CSV file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Your niche\n**Edit `Your niche` once.**\n\n- `keyword`: the topic creators post about\n- `min_followers` / `max_followers`: the size you want to work with\n- `markets`: keep creators from these countries (blank keeps all)\n- `tiktok_creators` / `youtube_creators`: how many to look up\n- `youtube_email_lookups`: how many channels get the email button lookup (250 credits each, 0 to skip; on the free plan these fail free of charge and the run still finishes)",
+        "height": 300,
+        "width": 420
+      },
+      "id": "88621434-9020-5434-ae8b-4da994aea56e",
+      "name": "Note: setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find creators\n**One InsightSocial key.**\nTikTok accounts and YouTube channels for your keyword, 10 credits each search. Then only the ones inside your follower range go on.",
+        "height": 300,
+        "width": 420
+      },
+      "id": "2199ab98-52b7-5190-9b65-f4fc0f2a12c1",
+      "name": "Note: find",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Public emails\nTikTok: the profile call reads the bio and follows the bio link to the creator's own site (10 to 20 credits each).\nYouTube: the channel call reads the About text (10 each). Channels still without an email get the **View email address** lookup, biggest first (250 each).",
+        "height": 300,
+        "width": 560
+      },
+      "id": "6951ab9f-d354-54e8-acfd-36a5244f94d0",
+      "name": "Note: contacts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Deliver\nOne row per creator, emails first: the email, where it was found, its role (own or management) and a confidence score. Appended to Google Sheets and also given as a CSV file.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "66e91a01-66cb-5e0d-ad5b-85fcd556a8a1",
+      "name": "Note: deliver",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2380,
+        -180
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Your niche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your niche": {
+      "main": [
+        [
+          {
+            "node": "TikTok: find creators",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok: find creators": {
+      "main": [
+        [
+          {
+            "node": "YouTube: find channels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube: find channels": {
+      "main": [
+        [
+          {
+            "node": "Pick TikTok creators",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick TikTok creators": {
+      "main": [
+        [
+          {
+            "node": "TikTok: profile + contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok: profile + contacts": {
+      "main": [
+        [
+          {
+            "node": "Pick YouTube channels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick YouTube channels": {
+      "main": [
+        [
+          {
+            "node": "YouTube: channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube: channel": {
+      "main": [
+        [
+          {
+            "node": "Pick channels for the email button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick channels for the email button": {
+      "main": [
+        [
+          {
+            "node": "Any email lookups?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube: email button": {
+      "main": [
+        [
+          {
+            "node": "Build rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "CSV file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any email lookups?": {
+      "main": [
+        [
+          {
+            "node": "YouTube: email button",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
