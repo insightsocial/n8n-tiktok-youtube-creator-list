@@ -55,7 +55,7 @@ Credits are per call and per endpoint. Failed calls and empty results cost nothi
 
 In the measured run, every TikTok profile cost 10 credits, and one of the three email lookups found
 nothing, so it was free. If someone made the same call recently, the shared cache
-answers it for less. Pro includes 10,000 credits a month; the free plan's 500 covers one run. On
+answers it for less. Pro includes 10,000 API credits a month; the free plan's 500 covers one run. On
 the free plan, set `youtube_email_lookups` to 0. If you leave it on, those calls fail without a
 charge and the run still finishes. Plans are at
 [insightsocial.app/pricing](https://www.insightsocial.app/pricing).
